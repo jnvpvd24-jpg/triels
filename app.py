@@ -38,13 +38,16 @@ class InventoryApp(ctk.CTk):
         self.title("🚀 Inventory & Sales Tracker Pro")
         self.geometry("1100x750")
         self.resizable(True, True)
-        
-        # Configure dark Treeview style
+    
+        # 🔥 BULLETPROOF DB INITIALIZATION
+        try:
+            init_db()
+        except Exception as e:
+            print(f"DB Error: {e}")
+    
         self.configure_treeview_style()
-        
         self.create_widgets()
         self.populate_products()
-        init_db()
 
     def configure_treeview_style(self):
         style = ttk.Style()
@@ -80,14 +83,12 @@ class InventoryApp(ctk.CTk):
         # Create tabs
         self.tab_inventory = self.tabControl.add("📋 Inventory")
         self.tab_add_product = self.tabControl.add("➕ Add Product")
-        self.tab_sales = self.tabControl.add("💰 Record Sale")
         self.tab_bill = self.tabControl.add("🧾 Generate Bill")
         self.tab_report = self.tabControl.add("📊 Reports")
 
         # Build all tabs
         self.build_inventory_tab()
         self.build_add_product_tab()
-        self.build_sales_tab()
         self.build_bill_tab()
         self.build_report_tab()
 
@@ -169,33 +170,6 @@ class InventoryApp(ctk.CTk):
         ctk.CTkButton(btn_frame, text="✅ Add Product", command=self.add_product, width=200, height=45, font=ctk.CTkFont(size=16)).pack(side="left", padx=20)
         ctk.CTkButton(btn_frame, text="🧹 Clear", command=self.clear_add_form, width=150, height=45, fg_color="transparent", border_width=2).pack(side="left", padx=20)
 
-    def build_sales_tab(self):
-        frame = ctk.CTkFrame(self.tab_sales, corner_radius=15)
-        frame.pack(fill="both", expand=True, padx=30, pady=30)
-
-        title = ctk.CTkLabel(frame, text="💰 Record Sale", font=ctk.CTkFont(size=24, weight="bold"))
-        title.pack(pady=30)
-
-        input_frame = ctk.CTkFrame(frame)
-        input_frame.pack(pady=20, padx=40, fill="x")
-
-        ctk.CTkLabel(input_frame, text="Select Product:", font=ctk.CTkFont(size=16)).grid(row=0, column=0, sticky="w", padx=30, pady=15)
-        self.combo_sales_product = ctk.CTkComboBox(input_frame, width=350, height=40, font=ctk.CTkFont(size=14), state="readonly")
-        self.combo_sales_product.grid(row=0, column=1, padx=20, pady=15, sticky="ew")
-
-        ctk.CTkLabel(input_frame, text="Quantity Sold:", font=ctk.CTkFont(size=16)).grid(row=1, column=0, sticky="w", padx=30, pady=15)
-        self.entry_sales_qty = ctk.CTkEntry(input_frame, width=350, height=40, font=ctk.CTkFont(size=14), placeholder_text="0")
-        self.entry_sales_qty.grid(row=1, column=1, padx=20, pady=15, sticky="ew")
-
-        input_frame.grid_columnconfigure(1, weight=1)
-
-        self.lbl_sales_message = ctk.CTkLabel(input_frame, text='', text_color="orange")
-        self.lbl_sales_message.grid(row=2, column=0, columnspan=2, pady=10)
-
-        btn_frame = ctk.CTkFrame(frame)
-        btn_frame.pack(pady=30)
-        
-        ctk.CTkButton(btn_frame, text="💾 Record Sale", command=self.record_sale, width=200, height=45, font=ctk.CTkFont(size=16)).pack(side="left", padx=20)
 
     def build_bill_tab(self):
         frame = ctk.CTkFrame(self.tab_bill, corner_radius=15)
@@ -297,7 +271,6 @@ class InventoryApp(ctk.CTk):
             self.bill_product_map[display_name] = p
 
         product_names = list(self.sales_product_map.keys())
-        self.combo_sales_product.configure(values=product_names)
         self.combo_bill_product.configure(values=product_names)
 
         self.search_var.set("")
@@ -345,40 +318,6 @@ class InventoryApp(ctk.CTk):
         self.entry_price.delete(0, "end")
         self.entry_quantity.delete(0, "end")
 
-    def record_sale(self):
-        prod_str = self.combo_sales_product.get()
-        qty_str = self.entry_sales_qty.get()
-        
-        if not prod_str or not qty_str:
-            self.lbl_sales_message.configure(text="⚠️ Please select product and enter quantity!")
-            return
-            
-        try:
-            quantity = int(qty_str)
-            product = self.sales_product_map[prod_str]
-            
-            if quantity <= 0 or quantity > product[3]:
-                self.lbl_sales_message.configure(text="⚠️ Invalid quantity or insufficient stock!")
-                return
-
-            conn = sqlite3.connect(DATABASE)
-            c = conn.cursor()
-            new_qty = product[3] - quantity
-            c.execute("UPDATE products SET quantity=? WHERE id=?", (new_qty, product[0]))
-            
-            sale_date = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            total_price = product[2] * quantity
-            c.execute("INSERT INTO sales (product_id, quantity, sale_date, total_price, customer_name, customer_phone) VALUES (?, ?, ?, ?, ?, ?)",
-                     (product[0], quantity, sale_date, total_price, "Walk-in Customer", "N/A"))
-            conn.commit()
-            conn.close()
-            
-            self.lbl_sales_message.configure(text="✅ Sale recorded successfully!", text_color="green")
-            self.entry_sales_qty.delete(0, "end")
-            self.populate_products()
-            
-        except ValueError:
-            self.lbl_sales_message.configure(text="⚠️ Please enter valid quantity!", text_color="orange")
 
     def generate_bill(self):
         cust_name = self.entry_customer_name.get().strip()
